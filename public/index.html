@@ -21,7 +21,7 @@
         <article><strong>1. Username hal</strong><span>Afno naam lekhera room banaau, athawa code halera join gara.</span></article>
         <article><strong>2. Link share gara</strong><span>Host le invite link sathiharu lai pathauchha. Lobby mai chat suru huncha.</span></article>
         <article><strong>3. Secret word pau</strong><span>Sabai le euta word pauchan. Imposter le matra halka related arko word paucha.</span></article>
-        <article><strong>4. Ekai canvas, euta stroke</strong><span>Palai-palo draw garne. Pen uthayeshi arko player ko palo aauchha. Total 130 seconds.</span></article>
+        <article><strong>4. Ekai canvas, euta stroke</strong><span>Palai-palo, afnai pencil color chhanera draw garne. Pen uthayeshi arko ko palo. 130 sec timer sakkesi auto-end.</span></article>
         <article><strong>5. Discussion + Vote</strong><span>Final drawing herera voice/text chat ma chhalfal, tespachi sus artist lai vote.</span></article>
         <article><strong>6. Points</strong><span>Imposter samatine, 2nd sus hune, ra imposter bachne — vote anusar sabai ko point farak huncha.</span></article>
       </div>
@@ -67,9 +67,14 @@
     <div class="room-layout">
       <section class="game-column">
         <div id="turnBanner" class="turn-banner">Lobby ma sathiharu lai bolaunu hos, chat garna hos.</div>
+        <div id="drawProgressWrap" class="draw-progress hidden" aria-label="130 second drawing timer">
+          <div id="drawProgressBar"></div>
+          <span id="drawProgressText">130s</span>
+        </div>
 
         <div class="board-wrap">
           <div class="easel-top" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div id="drawTimerBadge" class="draw-timer-badge hidden"><span>⏱ Ends in</span><strong id="drawTimerText">02:10</strong></div>
           <canvas id="drawCanvas" width="1200" height="750" aria-label="Shared drawing canvas"></canvas>
           <div id="wordModal" class="word-modal hidden">
             <small>YOUR SECRET WORD</small>
@@ -85,6 +90,21 @@
             <button type="button" class="pen-size" data-size="0.006">S</button>
             <button type="button" class="pen-size active" data-size="0.011">M</button>
             <button type="button" class="pen-size" data-size="0.018">L</button>
+          </div>
+          <div class="pen-colors" role="group" aria-label="Pencil color">
+            <span>Pencil:</span>
+            <button type="button" class="pen-color" data-color="#111827" style="--swatch:#111827" aria-label="Black pencil"></button>
+            <button type="button" class="pen-color" data-color="#ef4444" style="--swatch:#ef4444" aria-label="Red pencil"></button>
+            <button type="button" class="pen-color" data-color="#f97316" style="--swatch:#f97316" aria-label="Orange pencil"></button>
+            <button type="button" class="pen-color" data-color="#ca8a04" style="--swatch:#eab308" aria-label="Yellow pencil"></button>
+            <button type="button" class="pen-color" data-color="#16a34a" style="--swatch:#22c55e" aria-label="Green pencil"></button>
+            <button type="button" class="pen-color" data-color="#0284c7" style="--swatch:#0ea5e9" aria-label="Blue pencil"></button>
+            <button type="button" class="pen-color" data-color="#7c3aed" style="--swatch:#8b5cf6" aria-label="Purple pencil"></button>
+            <button type="button" class="pen-color" data-color="#db2777" style="--swatch:#ec4899" aria-label="Pink pencil"></button>
+            <label class="custom-color" title="Aafnai color chhan">
+              <span aria-hidden="true">🎨</span>
+              <input id="customColorInput" type="color" value="#111827" aria-label="Custom pencil color" />
+            </label>
           </div>
           <button id="clearStrokeBtn" class="btn ghost" type="button" disabled>Clear my stroke</button>
           <button id="replayBtn" class="btn ghost" type="button" disabled>Replay strokes</button>
@@ -122,15 +142,17 @@
 
         <section class="panel voice-panel">
           <div class="panel-head">
-            <h2>🎙 Voice Call</h2>
+            <h2>🎙 Voice + 🎥 Video</h2>
             <span id="voiceCount">0 in call</span>
           </div>
           <div class="voice-actions">
             <button id="joinVoiceBtn" class="btn voice" type="button">Join Voice</button>
+            <button id="cameraBtn" class="btn secondary" type="button">🎥 Camera On</button>
             <button id="muteVoiceBtn" class="btn secondary hidden" type="button">Mute</button>
             <button id="leaveVoiceBtn" class="btn ghost hidden" type="button">Leave Voice</button>
           </div>
-          <p id="voiceHint" class="hint">Voice join garepachi sabai sanga bolna milcha. Mic permission browser le sodhcha. HTTPS / localhost ma ramro sanga chhalcha.</p>
+          <p id="voiceHint" class="hint">Voice join garepachi sabai sanga bolna milcha. Camera On garepachi tapai ko video sabai lai dekhincha. HTTPS / localhost ma mic/camera ramro sanga chhalcha.</p>
+          <div id="videoGrid" class="video-grid" aria-label="Video call tiles"></div>
           <div id="voicePeers" class="voice-peers"></div>
           <div id="remoteAudioBox" class="hidden-audio" aria-hidden="true"></div>
         </section>

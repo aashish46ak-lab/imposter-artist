@@ -46,7 +46,7 @@ async function maybeDraw(info) {
   try {
     await new Promise((r) => setTimeout(r, 250));
     if (!info.state || info.state.phase !== 'drawing' || info.state.currentPlayerId !== info.id) return;
-    info.socket.emit('drawStart', { x: 0.2, y: 0.3, size: 0.011 });
+    info.socket.emit('drawStart', { x: 0.2, y: 0.3, size: 0.011, color: '#123456' });
     for (const point of [{ x: 0.3, y: 0.35 }, { x: 0.42, y: 0.28 }, { x: 0.55, y: 0.4 }]) {
       info.socket.emit('drawPoint', point);
       await new Promise((r) => setTimeout(r, 90));
@@ -92,6 +92,12 @@ async function maybeDraw(info) {
     await voicePromise;
     assert(true, 'voice signaling relayed to target peer');
 
+    host.socket.emit('voiceJoin');
+    await waitFor(host.socket, 'roomUpdated', (s) => s.players.some((p) => p.id === host.id && p.inVoice), 10000, 'host voice joined');
+    host.socket.emit('cameraState', { on: true });
+    await waitFor(host.socket, 'roomUpdated', (s) => s.players.some((p) => p.id === host.id && p.cameraOn), 10000, 'host camera on');
+    assert(true, 'camera-on state syncs to room');
+
     host.socket.emit('startGame');
     await waitFor(host.socket, 'yourWord', () => true, 10000, 'host word');
     await Promise.all(others.map((c) => waitFor(c.socket, 'yourWord', () => true, 5000, `${c.name} word`)));
@@ -105,6 +111,7 @@ async function maybeDraw(info) {
     assert(true, 'word reveal finished and drawing phase started (turn-based strokes in progress)');
     const discussion = await discussionPromise;
     assert(discussion.strokes.length >= 4, `drawing produced ${discussion.strokes.length} completed strokes on shared canvas`);
+    assert(discussion.strokes.some((s) => s.color === '#123456'), 'custom pencil color from client is saved on strokes');
     assert(discussion.endsAt, 'discussion timer set');
 
     const imposter = imposters[0];

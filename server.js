@@ -90,6 +90,10 @@ function clamp01(value) {
   if (!Number.isFinite(n)) return null;
   return Math.min(1, Math.max(0, n));
 }
+function cleanColor(value, fallback) {
+  const color = String(value || '').trim().toLowerCase();
+  return /^#[0-9a-f]{6}$/.test(color) ? color : fallback;
+}
 function nearestPenSize(value) {
   const allowed = [0.006, 0.011, 0.018];
   const n = Number(value);
@@ -108,6 +112,7 @@ function makePlayer(socketId, name, isBot = false) {
     score: 0,
     isBot,
     inVoice: false,
+    cameraOn: false,
     voiceMuted: false,
     speaking: false,
   };
@@ -142,6 +147,7 @@ function publicState(room) {
       score: p.score,
       isBot: p.isBot,
       inVoice: p.inVoice,
+      cameraOn: Boolean(p.cameraOn),
       voiceMuted: p.voiceMuted,
       speaking: p.speaking,
       voteCount: voteCounts(room)[p.id] || 0,
@@ -637,7 +643,7 @@ io.on('connection', (socket) => {
     emitRoom(room);
   });
 
-  socket.on('drawStart', ({ x, y, size } = {}) => {
+  socket.on('drawStart', ({ x, y, size, color } = {}) => {
     const room = rooms.get(socket.data.roomCode || '');
     if (!room || room.phase !== 'drawing') return;
     const current = currentPlayer(room);
@@ -645,7 +651,7 @@ io.on('connection', (socket) => {
     const px = clamp01(x);
     const py = clamp01(y);
     if (px === null || py === null) return;
-    room.currentStroke = { playerId: socket.id, color: current.color, size: nearestPenSize(size), points: [{ x: px, y: py }] };
+    room.currentStroke = { playerId: socket.id, color: cleanColor(color, current.color), size: nearestPenSize(size), points: [{ x: px, y: py }] };
     socket.to(room.code).emit('strokeStart', { ...room.currentStroke });
   });
 
@@ -706,6 +712,7 @@ io.on('connection', (socket) => {
     const player = getPlayer(room, socket.id);
     if (player) {
       player.inVoice = false;
+      player.cameraOn = false;
       player.speaking = false;
     }
     io.to(room.code).emit('voicePeerLeft', { playerId: socket.id });
@@ -732,6 +739,14 @@ io.on('connection', (socket) => {
     if (!player) return;
     player.voiceMuted = Boolean(muted);
     player.speaking = false;
+    emitRoom(room);
+  });
+  socket.on('cameraState', ({ on } = {}) => {
+    const room = rooms.get(socket.data.roomCode || '');
+    if (!room) return;
+    const player = getPlayer(room, socket.id);
+    if (!player || player.isBot) return;
+    player.cameraOn = Boolean(on) && player.inVoice;
     emitRoom(room);
   });
   socket.on('disconnect', () => leaveCurrentRoom(socket, 'left'));

@@ -15,6 +15,8 @@ let myWord = null;
 let lastPhase = null;
 let selectedVoteTarget = null;
 let penSize = 0.011;
+let selectedColor = '#111827';
+let colorChosen = false;
 let completedStrokes = [];
 let activeStrokes = new Map();
 let localActiveStroke = null;
@@ -25,7 +27,20 @@ let seenChatIds = new Set();
 let speakingPlayers = new Set();
 
 const peerConnections = new Map();
-const speakingState = { joined: false, muted: false, analyser: null, source: null, audioCtx: null, timer: null, isSpeaking: false };
+const speakingState = {
+  joined: false,
+  muted: false,
+  cameraOn: false,
+  stream: null,
+  audioStream: null,
+  audioTrack: null,
+  videoTrack: null,
+  analyser: null,
+  source: null,
+  audioCtx: null,
+  timer: null,
+  isSpeaking: false,
+};
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -98,6 +113,8 @@ socket.on('roomJoined', ({ playerId, state: roomState }) => {
   state = roomState;
   myWord = null;
   selectedVoteTarget = null;
+  colorChosen = false;
+  selectedColor = '#111827';
   completedStrokes = roomState.strokes || [];
   activeStrokes = new Map();
   lastPhase = roomState.phase;
@@ -212,7 +229,7 @@ function canvasPoint(event) {
   };
 }
 function canDrawNow() {
-  return Boolean(state && state.phase === 'drawing' && state.currentPlayerId === myId && !localActiveStroke);
+  return Boolean(state && state.phase === 'drawing' && state.currentPlayerId === myId && !localActiveStroke && (!state.endsAt || state.endsAt > Date.now()));
 }
 function paintPaper() {
   const w = canvas.width;
@@ -300,11 +317,10 @@ canvas.addEventListener('pointerdown', (event) => {
   event.preventDefault();
   canvas.setPointerCapture(event.pointerId);
   const point = canvasPoint(event);
-  const me = myPlayer();
-  localActiveStroke = { playerId: myId, color: me ? me.color : '#111827', size: penSize, points: [point] };
+  localActiveStroke = { playerId: myId, color: selectedColor, size: penSize, points: [point] };
   isDrawing = true;
   drawSegment(localActiveStroke, point, point);
-  socket.emit('drawStart', { ...point, size: penSize });
+  socket.emit('drawStart', { ...point, size: penSize, color: selectedColor });
   $('clearStrokeBtn').disabled = false;
 });
 canvas.addEventListener('pointermove', (event) => {
@@ -341,6 +357,26 @@ document.querySelectorAll('.pen-size').forEach((button) => {
     penSize = Number(button.dataset.size);
   });
 });
+function setPenColor(color, chosen = true) {
+  const clean = String(color || '').toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(clean)) return;
+  selectedColor = clean;
+  colorChosen = chosen;
+  document.querySelectorAll('.pen-color').forEach((button) => {
+    button.classList.toggle('active', button.dataset.color.toLowerCase() === clean);
+  });
+  const custom = $('customColorInput');
+  if (custom) custom.value = clean;
+}
+function syncDefaultPenColor() {
+  const me = myPlayer();
+  if (!colorChosen && me && me.color) setPenColor(me.color, false);
+}
+document.querySelectorAll('.pen-color').forEach((button) => {
+  button.addEventListener('click', () => setPenColor(button.dataset.color, true));
+});
+$('customColorInput').addEventListener('input', (event) => setPenColor(event.target.value, true));
+setPenColor(selectedColor, false);
 socket.on('strokeStart', (stroke) => {
   if (stroke.playerId === myId) return;
   activeStrokes.set(stroke.playerId, { ...stroke, points: [...stroke.points] });
@@ -439,6 +475,7 @@ function phaseCopy() {
 function renderState() {
   if (!state) return;
   renderSecretWord();
+  syncDefaultPenColor();
   const copy = phaseCopy();
   $('phaseTitle').textContent = copy.title;
   $('roundStatus').textContent = state.phase === 'lobby'
@@ -464,6 +501,7 @@ function renderState() {
   }
 
   renderPlayers();
+  syncVideoTiles();
   renderVoteCards();
   renderResult();
   updateButtons();
@@ -489,7 +527,7 @@ function renderPlayers() {
     const spacer = document.createElement('div');
     spacer.className = 'spacer';
     const mic = document.createElement('span');
-    mic.textContent = player.isBot ? 'BOT' : player.inVoice ? (player.voiceMuted ? '🎙✕' : '🎙') : '🎙…';
+    mic.textContent = `${player.isBot ? 'BOT' : player.inVoice ? (player.voiceMuted ? '🎙✕' : '🎙') : '🎙…' }${player.cameraOn ? ' 🎥' : ''}`;
     mic.className = player.inVoice && !player.voiceMuted ? 'mic-on' : 'mic-off';
     row.append(avatar, text, spacer, mic);
     if (player.isBot && state.hostId === myId && ['lobby', 'result'].includes(state.phase)) {
@@ -509,12 +547,13 @@ function renderPlayers() {
     const chip = document.createElement('span');
     chip.className = `voice-chip${player.speaking || speakingPlayers.has(player.id) ? ' speaking' : ''}`;
     chip.dataset.speakingFor = player.id;
-    chip.textContent = `🎙 ${player.name}${player.voiceMuted ? ' (muted)' : ''}`;
+    chip.textContent = `${player.cameraOn ? '🎥' : '🎙'} ${player.name}${player.voiceMuted ? ' (muted)' : ''}`;
     peers.appendChild(chip);
   });
   const inCall = state.players.filter((p) => p.inVoice).length;
-  $('voiceCount').textContent = `${inCall} in call`;
-  $('voiceStatusTop').textContent = speakingState.joined ? `🎙 Voice: ${inCall} in call` : '🎙 Voice: tap Join Voice';
+  const cameraCount = state.players.filter((p) => p.cameraOn).length;
+  $('voiceCount').textContent = `${inCall} in call • ${cameraCount} 🎥`;
+  $('voiceStatusTop').textContent = speakingState.joined ? `🎙 ${inCall} in call • 🎥 ${cameraCount} on` : '🎙 Voice: tap Join Voice';
 }
 function renderVoteCards() {
   const box = $('playerCards');
@@ -621,11 +660,28 @@ function updateTimers() {
   if (state.phase === 'drawing') {
     const turnLeft = state.turnEndsAt ? state.turnEndsAt - now : 0;
     const current = playerById(state.currentPlayerId);
-    $('turnTimerText').textContent = current ? `${current.name} turn: ${formatTime(Math.max(0, turnLeft))} • pen uthaye next` : '';
-  } else if (state.phase === 'discussion') {
-    $('turnTimerText').textContent = 'Vote garna card select garera Submit thichnu hos';
+    const drawTotalMs = ((state.config && state.config.drawSeconds) || 130) * 1000;
+    const remaining = Math.max(0, phaseEnds);
+    const percent = Math.max(0, Math.min(100, (remaining / drawTotalMs) * 100));
+    const urgent = remaining <= 15000;
+    $('turnTimerText').textContent = current ? `${current.name} turn: ${formatTime(Math.max(0, turnLeft))} • Total: ${formatTime(remaining)}` : `Total: ${formatTime(remaining)}`;
+    $('drawProgressWrap').classList.remove('hidden');
+    $('drawProgressWrap').classList.toggle('urgent', urgent);
+    $('drawProgressBar').style.width = `${percent}%`;
+    $('drawProgressText').textContent = remaining <= 0 ? 'Time up! Drawing ending...' : `⏱ ${formatTime(remaining)} left • auto-end`;
+
+    $('drawTimerBadge').classList.remove('hidden');
+    $('drawTimerBadge').classList.toggle('urgent', urgent);
+    $('drawTimerText').textContent = formatTime(remaining);
+    updateCanvasCursor();
   } else {
-    $('turnTimerText').textContent = '';
+    $('drawProgressWrap').classList.add('hidden');
+    $('drawTimerBadge').classList.add('hidden');
+    if (state.phase === 'discussion') {
+      $('turnTimerText').textContent = 'Vote garna card select garera Submit thichnu hos';
+    } else {
+      $('turnTimerText').textContent = '';
+    }
   }
 }
 setInterval(updateTimers, 250);
@@ -650,31 +706,144 @@ function updateVoiceButtons() {
   $('muteVoiceBtn').classList.toggle('hidden', !speakingState.joined);
   $('leaveVoiceBtn').classList.toggle('hidden', !speakingState.joined);
   $('muteVoiceBtn').textContent = speakingState.muted ? 'Unmute' : 'Mute';
-  $('voiceHint').textContent = speakingState.joined
-    ? 'Voice active! Sabai sanga bolna milcha. Discussion ma sus player lai pressure dina hos.'
-    : 'Voice join garepachi sabai sanga bolna milcha. Mic permission browser le sodhcha. HTTPS / localhost ma ramro sanga chhalcha.';
-  if (state) renderPlayers();
-}
-async function joinVoice() {
-  if (!voiceSupported()) {
-    showToast('Yo browser ma voice supported chaina, athawa HTTPS/localhost chahiyo.', true);
-    return;
+  const cameraBtn = $('cameraBtn');
+  if (cameraBtn) {
+    cameraBtn.textContent = speakingState.cameraOn ? '🎥 Camera Off' : '🎥 Camera On';
+    cameraBtn.classList.toggle('danger-ghost', speakingState.cameraOn);
+    cameraBtn.classList.toggle('secondary', !speakingState.cameraOn);
   }
+  $('voiceHint').textContent = speakingState.joined
+    ? (speakingState.cameraOn
+      ? 'Voice + camera active! Tapailai sabai le dekhinchan, sabai sanga bolna milcha.'
+      : 'Voice active! Sabai sanga bolna milcha. Chaaho bhane Camera On garera video dekhauna milcha.')
+    : 'Voice join garepachi sabai sanga bolna milcha. Camera On garepachi tapai ko video sabai lai dekhincha. HTTPS / localhost ma mic/camera ramro sanga chhalcha.';
+  if (state) renderPlayers();
+  syncVideoTiles();
+}
+function refreshLocalStreams() {
+  const tracks = [];
+  if (speakingState.audioTrack) tracks.push(speakingState.audioTrack);
+  if (speakingState.videoTrack) tracks.push(speakingState.videoTrack);
+  speakingState.stream = tracks.length ? new MediaStream(tracks) : null;
+  speakingState.audioStream = speakingState.audioTrack ? new MediaStream([speakingState.audioTrack]) : null;
+}
+function activateCall(stream) {
+  speakingState.audioTrack = stream.getAudioTracks()[0] || null;
+  speakingState.videoTrack = stream.getVideoTracks()[0] || null;
+  speakingState.cameraOn = Boolean(speakingState.videoTrack);
+  speakingState.joined = true;
+  speakingState.muted = false;
+  refreshLocalStreams();
+  if (speakingState.audioStream) startSpeakingDetection(speakingState.audioStream);
+  socket.emit('voiceJoin');
+  if (speakingState.cameraOn) socket.emit('cameraState', { on: true });
+  updateVoiceButtons();
+  syncVideoTiles();
+}
+async function ensureCallMedia(wantVideo = false) {
+  if (!voiceSupported()) {
+    showToast('Yo browser ma voice/video supported chaina, athawa HTTPS/localhost chahiyo.', true);
+    return false;
+  }
+  if (speakingState.joined) {
+    if (wantVideo && !speakingState.cameraOn) await enableCameraAfterJoin();
+    return true;
+  }
+  const audioConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const videoConstraints = wantVideo ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } } : false;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
-    speakingState.stream = stream;
-    speakingState.joined = true;
-    speakingState.muted = false;
-    startSpeakingDetection(stream);
-    socket.emit('voiceJoin');
-    updateVoiceButtons();
-    showToast('Voice join bhayo!');
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: videoConstraints });
+    activateCall(stream);
+    showToast(wantVideo && speakingState.cameraOn ? 'Voice + camera on bhayo!' : 'Voice join bhayo!');
+    return true;
   } catch (error) {
     console.error(error);
-    showToast(error && error.name === 'NotAllowedError' ? 'Mic permission deny bhayo. Browser settings bata allow garnus.' : 'Mic kholna sakiena. HTTPS/localhost bata try garnus.', true);
+    if (wantVideo && ['NotFoundError', 'OverconstrainedError'].includes(error.name)) {
+      try {
+        const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+        activateCall(audioOnly);
+        showToast('Camera pauna sakiena, voice matra on bhayo.', true);
+        return true;
+      } catch (fallbackError) {
+        console.error(fallbackError);
+      }
+    }
+    showToast(error && error.name === 'NotAllowedError' ? 'Mic/camera permission deny bhayo. Browser settings bata allow garnus.' : 'Mic/camera kholna sakiena. HTTPS/localhost bata try garnus.', true);
+    return false;
   }
 }
+async function renegotiatePeer(remoteId, pc) {
+  try {
+    if (!['stable', 'have-local-pranswer', 'have-remote-pranswer'].includes(pc.signalingState)) return;
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    socket.emit('voiceSignal', { to: remoteId, data: { type: 'offer', offer: pc.localDescription } });
+  } catch (error) {
+    console.warn('Renegotiation failed', error);
+  }
+}
+async function enableCameraAfterJoin() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 } },
+    });
+    const track = stream.getVideoTracks()[0];
+    if (!track) throw new Error('No camera track');
+    speakingState.videoTrack = track;
+    speakingState.cameraOn = true;
+    refreshLocalStreams();
+    socket.emit('cameraState', { on: true });
+    syncVideoTiles();
+    updateVoiceButtons();
+    const tasks = [];
+    peerConnections.forEach(({ pc }, remoteId) => {
+      const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+      if (sender) tasks.push(sender.replaceTrack(track).then(() => renegotiatePeer(remoteId, pc)));
+      else {
+        pc.addTrack(track, speakingState.stream);
+        tasks.push(renegotiatePeer(remoteId, pc));
+      }
+    });
+    await Promise.allSettled(tasks);
+    showToast('Camera on bhayo!');
+    return true;
+  } catch (error) {
+    console.error(error);
+    speakingState.cameraOn = false;
+    speakingState.videoTrack = null;
+    refreshLocalStreams();
+    syncVideoTiles();
+    updateVoiceButtons();
+    showToast(error && error.name === 'NotAllowedError' ? 'Camera permission deny bhayo. Browser settings bata allow garnus.' : 'Camera kholna sakiena.', true);
+    return false;
+  }
+}
+async function turnCameraOff() {
+  const track = speakingState.videoTrack;
+  speakingState.videoTrack = null;
+  speakingState.cameraOn = false;
+  refreshLocalStreams();
+  socket.emit('cameraState', { on: false });
+  syncVideoTiles();
+  updateVoiceButtons();
+  const tasks = [];
+  peerConnections.forEach(({ pc }, remoteId) => {
+    const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+    if (sender) tasks.push(sender.replaceTrack(null).then(() => renegotiatePeer(remoteId, pc)));
+  });
+  await Promise.allSettled(tasks);
+  if (track) track.stop();
+  showToast('Camera off bhayo.');
+}
+function joinVoice() {
+  return ensureCallMedia(false);
+}
 $('joinVoiceBtn').addEventListener('click', joinVoice);
+$('cameraBtn').addEventListener('click', async () => {
+  if (speakingState.cameraOn) await turnCameraOff();
+  else await ensureCallMedia(true);
+});
 $('leaveVoiceBtn').addEventListener('click', () => cleanupVoice(true));
 $('muteVoiceBtn').addEventListener('click', () => {
   if (!speakingState.stream) return;
@@ -725,14 +894,24 @@ function setSpeaking(speaking) {
 function cleanupVoice(notifyServer) {
   if (notifyServer && speakingState.joined) socket.emit('voiceLeave');
   stopSpeakingDetection();
-  if (speakingState.stream) speakingState.stream.getTracks().forEach((t) => t.stop());
+  const tracks = new Set();
+  if (speakingState.audioTrack) tracks.add(speakingState.audioTrack);
+  if (speakingState.videoTrack) tracks.add(speakingState.videoTrack);
+  if (speakingState.stream) speakingState.stream.getTracks().forEach((t) => tracks.add(t));
+  tracks.forEach((t) => { try { t.stop(); } catch {} });
   speakingState.stream = null;
+  speakingState.audioStream = null;
+  speakingState.audioTrack = null;
+  speakingState.videoTrack = null;
   peerConnections.forEach(({ pc }) => { try { pc.close(); } catch {} });
   peerConnections.clear();
   const box = $('remoteAudioBox');
   box.innerHTML = '';
+  const grid = $('videoGrid');
+  if (grid) grid.innerHTML = '';
   speakingState.joined = false;
   speakingState.muted = false;
+  speakingState.cameraOn = false;
   speakingState.isSpeaking = false;
   speakingPlayers.clear();
   updateVoiceButtons();
@@ -740,21 +919,35 @@ function cleanupVoice(notifyServer) {
 function createPeer(remoteId, initiator = false) {
   if (peerConnections.has(remoteId)) return peerConnections.get(remoteId).pc;
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-  peerConnections.set(remoteId, { pc });
-  if (speakingState.stream) speakingState.stream.getTracks().forEach((track) => pc.addTrack(track, speakingState.stream));
+  const peer = { pc, stream: new MediaStream(), audio: null };
+  peerConnections.set(remoteId, peer);
+  if (speakingState.stream) {
+    speakingState.stream.getTracks().forEach((track) => {
+      try { pc.addTrack(track, speakingState.stream); } catch {}
+    });
+  }
   pc.onicecandidate = (event) => {
     if (event.candidate) socket.emit('voiceSignal', { to: remoteId, data: { type: 'candidate', candidate: event.candidate.toJSON() } });
   };
   pc.ontrack = (event) => {
-    let audio = document.querySelector(`audio[data-peer="${CSS.escape(remoteId)}"]`);
-    if (!audio) {
-      audio = document.createElement('audio');
+    const currentPeer = peerConnections.get(remoteId);
+    if (!currentPeer) return;
+    if (!currentPeer.stream.getTracks().includes(event.track)) currentPeer.stream.addTrack(event.track);
+    if (event.track.addEventListener) {
+      event.track.addEventListener('mute', () => syncVideoTiles());
+      event.track.addEventListener('unmute', () => syncVideoTiles());
+      event.track.addEventListener('ended', () => syncVideoTiles());
+    }
+    if (!currentPeer.audio) {
+      const audio = document.createElement('audio');
       audio.dataset.peer = remoteId;
       audio.autoplay = true;
       $('remoteAudioBox').appendChild(audio);
+      currentPeer.audio = audio;
     }
-    audio.srcObject = event.streams[0];
-    audio.play().catch(() => {});
+    currentPeer.audio.srcObject = currentPeer.stream;
+    currentPeer.audio.play().catch(() => {});
+    syncVideoTiles();
   };
   pc.onconnectionstatechange = () => {
     if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) {
@@ -774,6 +967,50 @@ function closePeer(remoteId) {
   if (peer) { try { peer.pc.close(); } catch {} }
   peerConnections.delete(remoteId);
   document.querySelectorAll(`audio[data-peer="${CSS.escape(remoteId)}"]`).forEach((audio) => audio.remove());
+  document.querySelectorAll(`[data-video-tile="${CSS.escape(remoteId)}"]`).forEach((tile) => tile.remove());
+}
+function syncVideoTiles() {
+  const grid = $('videoGrid');
+  if (!grid) return;
+  if (!state) {
+    grid.innerHTML = '';
+    return;
+  }
+  const desired = state.players.filter((player) => !player.isBot && (
+    player.id === myId ? (speakingState.joined && speakingState.cameraOn) : Boolean(player.cameraOn)
+  ));
+  const desiredIds = new Set(desired.map((player) => player.id));
+  grid.querySelectorAll('[data-video-tile]').forEach((tile) => {
+    if (!desiredIds.has(tile.dataset.videoTile)) tile.remove();
+  });
+  desired.forEach((player) => {
+    let tile = grid.querySelector(`[data-video-tile="${CSS.escape(player.id)}"]`);
+    if (!tile) {
+      tile = document.createElement('div');
+      tile.className = 'video-tile';
+      tile.dataset.videoTile = player.id;
+      tile.dataset.speakingFor = player.id;
+      tile.innerHTML = '<video autoplay playsinline muted></video><div class="video-placeholder">Camera starting...</div><div class="video-label"></div>';
+      grid.appendChild(tile);
+    }
+    tile.classList.toggle('local-tile', player.id === myId);
+    tile.classList.toggle('speaking', speakingPlayers.has(player.id) || Boolean(player.speaking));
+    const video = tile.querySelector('video');
+    const label = tile.querySelector('.video-label');
+    const placeholder = tile.querySelector('.video-placeholder');
+    label.textContent = `${player.name}${player.id === myId ? ' (You)' : ''}${player.voiceMuted ? ' • muted' : ''}`;
+    let stream = null;
+    if (player.id === myId) {
+      stream = speakingState.stream;
+    } else {
+      const peer = peerConnections.get(player.id);
+      stream = peer ? peer.stream : null;
+    }
+    if (stream && video.srcObject !== stream) video.srcObject = stream;
+    const hasVideoTrack = Boolean(stream && stream.getVideoTracks().length);
+    placeholder.style.display = hasVideoTrack ? 'none' : 'grid';
+    if (hasVideoTrack) video.play().catch(() => {});
+  });
 }
 socket.on('voiceMembers', ({ ids }) => {
   (ids || []).forEach((id) => { if (id !== myId) createPeer(id, true); });
@@ -790,6 +1027,11 @@ socket.on('voiceSignal', async ({ from, data }) => {
   const pc = createPeer(from, false);
   try {
     if (data.type === 'offer') {
+      if (pc.signalingState === 'have-local-offer') {
+        const polite = myId < from;
+        if (!polite) return;
+        await pc.setLocalDescription({ type: 'rollback' });
+      }
       await pc.setRemoteDescription(data.offer);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);

@@ -9,7 +9,7 @@ A multiplayer drawing-deduction party game for mobile and PC browsers.
 3. Chat in the lobby while friends join.
 4. Host presses **Start Game** (minimum 3 players; bots can be added for testing).
 5. Everyone receives a secret word. The imposter receives a different, related word.
-6. One shared canvas: players draw **one stroke per turn**. Lifting the pointer passes the turn. Total drawing time is **130 seconds**.
+6. One shared canvas: players draw **one stroke per turn** with a pencil color they choose themselves. Lifting the pointer passes the turn. A prominent **130-second timer** counts down (badge + progress bar + top timer), and drawing automatically ends when it reaches zero.
 7. Discussion phase: inspect the final canvas, use text/voice chat, then vote for the suspicious artist.
 8. Scoring:
    - Imposter caught alone at the top: imposter 0 escape points, correct voters +120.
@@ -28,7 +28,7 @@ npm start
 
 Open <http://localhost:3000> in the browser. The server also listens on LAN addresses printed in the terminal, so phones on the same Wi-Fi can open the LAN URL.
 
-> Voice chat needs a secure context: `localhost` or HTTPS. Plain HTTP on a LAN IP may block microphone access in some browsers.
+> Voice/video chat needs a secure context: `localhost` or HTTPS. Plain HTTP on a LAN IP may block microphone/camera access in some browsers.
 
 ## Fast automated test
 
@@ -61,8 +61,9 @@ Optional TURN server for restrictive NATs can be added later in `public/app.js` 
 - Guide screen, username saved locally
 - Create room + 4-character code + copyable invite link
 - Lobby and in-game text chat
-- WebRTC voice call in the room, mute/unmute, speaking indicators
+- WebRTC voice + camera call in the room, camera on/off, mute/unmute, speaking indicators
 - Mobile touch + mouse drawing
-- Shared canvas, one stroke per turn, 130-second round
+- Player-chosen pencil colors (preset swatches + custom color picker)
+- Shared canvas, one stroke per turn, prominent 130-second timer that auto-ends drawing
 - Discussion voting, scoreboard, replay strokes
 - Optional test bots in the lobby
