@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#071b31" />
+  <title>Imposter Artist — One-Stroke Drawing Deduction</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- HOME / GUIDE -->
+  <main id="homeScreen" class="home-screen">
+    <section class="home-card">
+      <div class="eyebrow">MULTIPLAYER DRAWING DEDUCTION • MOBILE + PC</div>
+      <h1 class="logo">IMPOSTER <span>ARTIST</span></h1>
+      <p class="tagline">Sabai bhanda unique • Who drew the imposter art?</p>
+
+      <div class="guide-grid" aria-label="How to play">
+        <article><strong>1. Username hal</strong><span>Afno naam lekhera room banaau, athawa code halera join gara.</span></article>
+        <article><strong>2. Link share gara</strong><span>Host le invite link sathiharu lai pathauchha. Lobby mai chat suru huncha.</span></article>
+        <article><strong>3. Secret word pau</strong><span>Sabai le euta word pauchan. Imposter le matra halka related arko word paucha.</span></article>
+        <article><strong>4. Ekai canvas, euta stroke</strong><span>Palai-palo draw garne. Pen uthayeshi arko player ko palo aauchha. Total 130 seconds.</span></article>
+        <article><strong>5. Discussion + Vote</strong><span>Final drawing herera voice/text chat ma chhalfal, tespachi sus artist lai vote.</span></article>
+        <article><strong>6. Points</strong><span>Imposter samatine, 2nd sus hune, ra imposter bachne — vote anusar sabai ko point farak huncha.</span></article>
+      </div>
+
+      <form id="entryForm" class="entry-form">
+        <label>
+          <span>Your username</span>
+          <input id="usernameInput" maxlength="16" autocomplete="nickname" placeholder="e.g. Sujan_X" required />
+        </label>
+        <div class="entry-actions">
+          <button id="createRoomBtn" class="btn primary" type="submit">Create Room</button>
+          <div class="join-row">
+            <input id="joinCodeInput" maxlength="6" placeholder="Room code" aria-label="Room code" />
+            <button id="joinRoomBtn" class="btn secondary" type="button">Join Room</button>
+          </div>
+        </div>
+        <p class="hint">Mobile ra PC duitai ma chhalcha. Voice call ko lagi browser le mic permission sodhcha.</p>
+        <p id="entryError" class="error-text"></p>
+      </form>
+    </section>
+  </main>
+
+  <!-- ROOM -->
+  <main id="roomScreen" class="room-screen hidden">
+    <header class="topbar">
+      <div class="word-card">
+        <small>YOUR SECRET WORD</small>
+        <strong id="secretWord">Waiting...</strong>
+        <span id="secretWordSub">Start game garepachi word aauchha</span>
+      </div>
+      <div class="top-center">
+        <div class="mini-logo">IMPOSTER <span>ARTIST</span></div>
+        <div id="phaseTitle" class="phase-title">Lobby</div>
+        <div id="roundStatus" class="round-status">Waiting for players...</div>
+      </div>
+      <div class="timer-card">
+        <small id="phaseLabel">PHASE</small>
+        <strong id="phaseTimer">--:--</strong>
+        <span id="voiceStatusTop">🎙 Voice: tap Join Voice</span>
+      </div>
+    </header>
+
+    <div class="room-layout">
+      <section class="game-column">
+        <div id="turnBanner" class="turn-banner">Lobby ma sathiharu lai bolaunu hos, chat garna hos.</div>
+
+        <div class="board-wrap">
+          <div class="easel-top" aria-hidden="true"><span></span><span></span><span></span></div>
+          <canvas id="drawCanvas" width="1200" height="750" aria-label="Shared drawing canvas"></canvas>
+          <div id="wordModal" class="word-modal hidden">
+            <small>YOUR SECRET WORD</small>
+            <strong id="modalWord">Piggy Bank 🐷</strong>
+            <span id="modalWordSub">Imposter got a different, related word!</span>
+            <em id="wordCountdown">Drawing starts in 6...</em>
+          </div>
+          <div id="resultPanel" class="result-panel hidden"></div>
+        </div>
+
+        <div class="toolbar" id="drawingToolbar">
+          <div class="pen-sizes" role="group" aria-label="Pen size">
+            <button type="button" class="pen-size" data-size="0.006">S</button>
+            <button type="button" class="pen-size active" data-size="0.011">M</button>
+            <button type="button" class="pen-size" data-size="0.018">L</button>
+          </div>
+          <button id="clearStrokeBtn" class="btn ghost" type="button" disabled>Clear my stroke</button>
+          <button id="replayBtn" class="btn ghost" type="button" disabled>Replay strokes</button>
+          <span id="turnTimerText" class="turn-timer"></span>
+        </div>
+
+        <section class="voting-section">
+          <div class="section-head">
+            <h2>Voting Station</h2>
+            <span id="voteProgress">Votes: 0/0</span>
+          </div>
+          <div id="playerCards" class="player-cards"></div>
+          <button id="submitVoteBtn" class="btn submit-vote" type="button" disabled>Submit Vote</button>
+        </section>
+      </section>
+
+      <aside class="side-column">
+        <section class="panel room-panel">
+          <div class="room-code-row">
+            <div>
+              <small>ROOM CODE</small>
+              <strong id="roomCodeText">----</strong>
+            </div>
+            <button id="copyLinkBtn" class="btn small primary" type="button">Copy Invite Link</button>
+          </div>
+          <p id="inviteLinkText" class="invite-link"></p>
+          <div id="lobbyActions" class="lobby-actions">
+            <button id="startGameBtn" class="btn primary wide" type="button">Start Game</button>
+            <button id="addBotBtn" class="btn secondary" type="button">Add Bot (test)</button>
+            <button id="backLobbyBtn" class="btn ghost hidden" type="button">Back to Lobby</button>
+            <button id="leaveRoomBtn" class="btn danger-ghost" type="button">Leave Room</button>
+          </div>
+          <p id="lobbyHint" class="hint">Host le start garxa. Minimum 3 players. Mobile/PC duitai bata join garna milcha.</p>
+        </section>
+
+        <section class="panel voice-panel">
+          <div class="panel-head">
+            <h2>🎙 Voice Call</h2>
+            <span id="voiceCount">0 in call</span>
+          </div>
+          <div class="voice-actions">
+            <button id="joinVoiceBtn" class="btn voice" type="button">Join Voice</button>
+            <button id="muteVoiceBtn" class="btn secondary hidden" type="button">Mute</button>
+            <button id="leaveVoiceBtn" class="btn ghost hidden" type="button">Leave Voice</button>
+          </div>
+          <p id="voiceHint" class="hint">Voice join garepachi sabai sanga bolna milcha. Mic permission browser le sodhcha. HTTPS / localhost ma ramro sanga chhalcha.</p>
+          <div id="voicePeers" class="voice-peers"></div>
+          <div id="remoteAudioBox" class="hidden-audio" aria-hidden="true"></div>
+        </section>
+
+        <section class="panel players-panel">
+          <div class="panel-head"><h2>Players</h2><span id="playerCount">0/8</span></div>
+          <div id="playerList" class="player-list"></div>
+        </section>
+
+        <section class="panel chat-panel">
+          <div class="panel-head"><h2>💬 Chat</h2><span id="chatPhaseHint">Lobby + game chat</span></div>
+          <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+          <form id="chatForm" class="chat-form">
+            <input id="chatInput" maxlength="300" placeholder="Message lekha..." autocomplete="off" />
+            <button class="btn primary" type="submit">Send</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
